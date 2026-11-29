@@ -366,3 +366,49 @@ Temperature: 27.8 deg C
 14-byte read: 1740 us at 100 kHz, 590 us at 400 kHz
 
 Next: I2, 100 Hz binary packets (Sat Nov 28). Use 400 kHz.
+
+### 2026-11-28 · I2 · IMU at 100 Hz, binary packets · session 1/2 (steps 1–3)
+
+**Status:** Listing 2 (packet.h) and Listing 3 (main.cpp),
+together with Primer B. Steps 4–6 (datasheet drill, step timing, CRC check) next session.
+
+**Packet layout: why 27 bytes**
+
+| Field   | Bytes | Purpose |
+|---------|-------|---------|
+| sync    | 2     | 0xAA 0x55, marks the start of a packet |
+| type    | 1     | 1 = IMU, 2 = motor |
+| seq     | 2     | packet counter; a gap on the Mac = lost packets |
+| t_us    | 4     | micros() at the start of the step (when the sample was taken) |
+| data    | 16    | 8 × int16 (ax, ay, az, gx, gy, gz, step time, errors) |
+| crc     | 2     | CRC-16/CCITT-FALSE checksum over type..data |
+| total   | 27    | enforced by static_assert(sizeof(Packet) == 27) |
+
+**Why 0xAA 0x55 can't appear in the board's text output**
+ASCII is a 7-bit code (0–127). 0xAA = 170 is outside it, so text can never contain it.
+0x55 = 85 is 'U' and can appear on its own. The receiver only accepts it right after
+0xAA, so text can't fake a packet start.
+
+**Why the CRC covers bytes 2–24 only**
+The sync bytes are the same in every packet and only mark the start. The CRC can't
+include its own field. So it covers 27 − 4 = 23 bytes.
+
+**Clarified today**
+- CRC: a checksum on the data. The Mega computes it before sending, and the Mac
+  recomputes it from the bytes it received. If they match, the packet is intact;
+  otherwise it was corrupted in transit (noise, a dropped byte) and is discarded.
+  Unlike a plain sum, it also catches swapped bytes, because each byte's position
+  changes the result. 2 bytes rather than 1: about 1 in 65 536 corrupted packets
+  slips through, instead of 1 in 256.
+- finishPacket(): sets the sync bytes and seq, then computes the CRC over the raw bytes
+  of the struct and stores it in the last field.
+- Timer flags: g_subTicks divides 1 kHz to 100 Hz. g_stepDue is the 10 ms
+  "step due" signal to loop(). g_inStep and g_overruns detect a step that runs past 10 ms.
+- ATOMIC_BLOCK: interrupts are off for a few instructions so the ISR can't cut in.
+  It's needed (1) to read the 16-bit g_overruns on an 8-bit CPU without getting half old
+  and half new bytes, and (2) to read and clear g_stepDue in one step without losing a tick.
+- volatile forces a fresh read from RAM, but it doesn't make a
+  multi-byte read safe from the ISR.
+
+**Next:** step 4 datasheet drill (DLPF_CFG / A_DLPF_CFG), step 5 worst-case step time
+and overruns at 400 and 100 kHz, step 6 CRC check on the Mac (both print 29B1).
