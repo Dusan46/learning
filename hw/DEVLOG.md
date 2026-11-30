@@ -412,3 +412,48 @@ include its own field. So it covers 27 − 4 = 23 bytes.
 
 **Next:** step 4 datasheet drill (DLPF_CFG / A_DLPF_CFG), step 5 worst-case step time
 and overruns at 400 and 100 kHz, step 6 CRC check on the Mac (both print 29B1).
+
+### 2026-11-29 · I2 · IMU at 100 Hz, binary packets · session 2/2 (steps 4–6)
+
+**Status:** I2 complete. All Done-when items met.
+
+**Step 4 · Datasheet drill: digital low-pass filter (RM-MPU-6500A)**
+
+| Register | Field | Value | Bandwidth | Delay |
+|---|---|---|---|---|
+| CONFIG (0x1A) | DLPF_CFG | 3 | 41 Hz (gyro) | 5.9 ms |
+| ACCEL_CONFIG2 (0x1D) | A_DLPF_CFG | 3 | 41 Hz (accel) | 11.8 ms |
+
+- What it does: the chip samples internally at 1 kHz; the DLPF removes content above
+  ~41 Hz before we read it every 10 ms.
+- Why below 50 Hz: sampling at fs = 100 Hz, only 0–50 Hz (fs/2, the Nyquist frequency)
+  is unambiguous. Frequencies f and f +/- k*fs give identical samples, so content above
+  50 Hz folds onto lower frequencies (aliasing) and can't be removed afterwards.
+  Example: motor shaft vibration at ~166 Hz would appear as a false 34 Hz signal.
+- Why not the widest filter (460 Hz, 1.9 ms): it passes aliased vibration and about
+  3x more noise (noise \propto \sqrt{bandwidth}). 41 Hz is the widest setting below Nyquist,
+  so it has the least delay that still prevents aliasing.
+- Trade-off: the accelerometer lags the gyro by ~6 ms. That's acceptable for the
+  robot's dynamics (a few Hz) and may be visible in I3's plots.
+
+**Step 5 · Worst-case step time (100 steps per window, ~10 windows)**
+
+| I2C clock | Worst step | Overruns | Share of 10 ms budget |
+|---|---|---|---|
+| 400 kHz | 1200 us | 0 | 12 % |
+| 100 kHz | 2344 us | 0 | 23 % |
+
+- The 1144 us difference matches I1's read-time difference (1150 us): the I2C part is
+  as measured.
+- The remaining ~600 us is fixed overhead, independent of the bus clock: the bitwise
+  CRC over 23 bytes, text printing in the measured step, and timer/serial ISRs.
+- **Decision:** keep 400 kHz. It leaves ~8.8 ms for encoder, PI and motor work later.
+
+**Step 6 · CRC check on the Mac**
+- C++ crc16() from packet.h on "123456789" -> 29B1. Python
+  binascii.crc_hqx(b'123456789', 0xFFFF) -> 0x29b1.
+- Meaning: the Mega's CRC matches the official CRC-16/CCITT-FALSE check value and the
+  Mac receiver's implementation. 
+
+**Next:** I3, Python receiver and tilt plot (Mon Nov 30): 10 min with zero CRC errors
+and zero gaps.

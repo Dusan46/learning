@@ -141,6 +141,20 @@ void controlStep() {
   finishPacket(p, g_seq++);
   Serial.write(reinterpret_cast<const uint8_t*>(&p), sizeof(p));
 
+// //   Check the worst case time for IMU read
+//   static uint16_t worstUs = 0;
+//   static uint8_t count = 0;
+//   if (g_lastExecUs > worstUs) 
+//     worstUs = g_lastExecUs;
+//   if (++count >= 100) { // only inside 1 second 
+//     Serial.print(F("worst[us] "));
+//     Serial.print(worstUs);
+//     Serial.print(F("  overruns "));
+//     Serial.println(overruns);
+//     worstUs = 0;
+//     count = 0;
+// }
+
   digitalWrite(kTimingPin, LOW);
   g_lastExecUs = static_cast<uint16_t>(micros() - t0);
   g_inStep = false;
