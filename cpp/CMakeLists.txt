@@ -125,3 +125,6 @@ ch11/LxQ2.cpp
 add_executable(chFLxQ1
 chF/LxQ1.cpp
 )
+add_executable(ch12LxQ5
+ch12/LxQ5.cpp
+)
