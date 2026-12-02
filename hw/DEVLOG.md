@@ -457,3 +457,75 @@ and overruns at 400 and 100 kHz, step 6 CRC check on the Mac (both print 29B1).
 
 **Next:** I3, Python receiver and tilt plot (Mon Nov 30): 10 min with zero CRC errors
 and zero gaps.
+
+### 2026-12-01 - I3 - Python receiver and tilt plot
+
+Status: I3 done. IMU stream verified end to end, M1 IMU item done.
+
+Setup
+- Mac tools in hw/tools/ (packets.py, imu_rx.py, imu_plot.py), run from hw/
+  in a venv (hw/.venv). hw/.venv and hw/*.csv are in .gitignore.
+
+Receiver: why drop one byte after a bad CRC, not a whole packet
+- A bad CRC means this AA 55 was a false start (e.g. two data bytes that happen
+  to be AA 55). The real start can be anywhere in the next bytes. Dropping 27
+  bytes could skip it and lose a good packet. Dropping 1 and searching again
+  finds it.
+
+10 min rest run (board still)
+- Packets: good 59913, bad CRC 0, missing 0
+- Period: mean 10.000 ms, min 9.992 ms, max 10.008 ms (+/- 8 us jitter)
+- Worst step time: 956 us (under 10% of the 10 ms budget)
+
+  axis  mean          std          spec (41 Hz)  std/spec
+  ax    +0.5510 g     3.5 mg       1.9 mg        1.8x
+  ay    +0.2034 g     3.2 mg       1.9 mg        1.7x
+  az    -0.8117 g     3.1 mg       1.9 mg        1.6x
+  gx    +0.758 dps    0.357 dps    0.07 dps      5x
+  gy    +0.929 dps    0.150 dps    0.07 dps      2x
+  gz    +0.294 dps    0.955 dps    0.07 dps      14x
+
+- Spec (PS-MPU-6500A): accel noise density 300 ug/sqrt(Hz), times sqrt(41 Hz)
+  = 1.9 mg rms. Gyro total rms noise 0.1 dps at 92 Hz, scaled by
+  sqrt(41/92) = 0.07 dps.
+- Accel: 1.6-1.8x spec. Fine: the filter is not a brick wall and the desk vibrates.
+  |a| from the means = 1.002 g.
+- Gyro: 2-14x spec, too high for noise. The gyro-only angle over the run is a
+  smooth hill (goes up, peaks mid-run, back to 0), so the bias drifted down
+  during the run (chip warming up after power-on). Std over 10 min counts that
+  drift as noise.
+- Lesson: let the board warm up ~5 min before recording. The bias is not a
+  constant, it drifts slowly. That is why the EKF will estimate it later.
+
+Tilt run (30 s: 5 s still, rock 0-30 deg about x four times, tap)
+- Still phase (5 s): accel std 2-3.5 mg (matches spec), gyro std 1.5-1.9 dps.
+  Gyro high, probably small hand movements right after putting the board down.
+  The gyro sees small rotations much more than the accel does. Noise numbers
+  are taken from the 10 min run instead.
+- Gyro x bias here +0.55 dps vs +0.76 dps in the 10 min run, so the bias also
+  changes between runs.
+
+What broke and the fixes
+1. First tilt run: I rotated the board flat on the table (about vertical z, yaw).
+   Accel angle atan2(ax, ay) was pure noise because ax and ay are ~0 when flat.
+   -> The accel measures tilt relative to gravity and cannot see yaw (needs a
+   magnetometer or the gyro). Re-recorded as roll about x.
+2. atan2(ay, az) sat at +/-180 deg and jumped on noise: on this board z points
+   down (az = -1 g when flat). -> use atan2(ay, -az), so flat = 0 deg.
+3. Gyro and accel angles were mirrored: flipping z also flips the sign of the
+   angle. -> rate = -(gx - bias).
+4. The filter lagged the accel by about tau while the signs were opposite
+   (gyro and accel fighting each other). Fixed by 3.
+
+Complementary filter (imu_plot.py --tau)
+  roll[k] = alpha * (roll[k-1] + rate[k] * dt) + (1 - alpha) * roll_acc[k]
+  alpha = tau / (tau + dt)
+- Gyro is trusted for changes faster than ~tau, accel for slower ones.
+  Same as a low-pass on the accel plus a high-pass on the gyro, corner
+  frequency 1 / (2 * pi * tau) = 0.3 Hz.
+- tau = 0.05 s: follows the accel, noisy, jumps on the tap.
+- tau = 5 s: follows the gyro, smooth but keeps the drift.
+- Chosen tau = 0.5 s: ignores the tap and the accel noise, and gyro drift is
+  pulled back within ~1 s.
+
+Next: M0 motor prep 
