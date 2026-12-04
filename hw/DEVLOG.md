@@ -529,3 +529,79 @@ Complementary filter (imu_plot.py --tau)
   pulled back within ~1 s.
 
 Next: M0 motor prep 
+
+### 2026-12-03 - M0 - Motor prep
+
+Status: M0 done. Driver and motor tables filled, wiring drawn and checked,
+section 1 values chosen.
+
+Driver: Cytron MDD10A Rev2.0 (source: Cytron MDD10A user manual)
+
+  question                              answer
+  input style                           PWM + DIR (sign-magnitude), per channel
+  5 V logic inputs?                     yes (3.3 V and 5 V)
+  motor supply range                    5-30 V (12 V ok)
+  current per channel                   10 A continuous, 30 A peak (10 s)
+  PWM low (duty 0): brake or coast?     brake (both outputs to GND)
+  pins to tie high / jumpers            none
+  logic supply                          from the motor supply on board, no 5 V from the Mega
+
+- Brake vs coast: brake = both motor terminals shorted to GND, back-EMF stops
+  the motor fast. Coast = all switches off, motor spins down freely.
+  The MDD10A always brakes at duty 0.
+- Test buttons M1A/M1B spin the motor without the Mega. Never press them while
+  the firmware drives the motor.
+
+Motor: JGB37-520 with Hall encoder, 12 V
+
+  item                         value
+  no-load speed (output)       178 rpm
+  gear ratio                   1:56 (assumed from rpm, confirm in M2)
+  no-load current              80 mA
+  stall current                not listed, est. 1-3 A (6 W / 12 V = 0.5 A rated)
+  encoder                      11 PPR on the motor shaft, 3.3-5 V (use 5 V)
+
+  motor pin   wire     function        goes to
+  M1          red      motor +         driver M1A
+  M2          white    motor -         driver M1B
+  VCC         blue     encoder power   Mega 5V
+  GND         black    encoder ground  Mega GND
+  C1          yellow   encoder A       Mega pin 2
+  C2          green    encoder B       Mega pin 3
+
+- Counts per output rev = 11 * 4 * 56 = 2464
+- At no-load: 178 / 60 = 2.97 rev/s * 2464 = 7310 counts/s = 73 counts per 10 ms step.
+  At low speed only a few counts per step, so the speed estimate gets coarse
+  there (quantization, M3).
+- Driver 10 A continuous >> stall ~3 A max. Adapter 5 A is enough for one motor
+  on the bench.
+
+Encoder, how it works
+- Magnet disc on the motor shaft, two Hall sensors 90 deg apart: two square
+  waves A and B (quadrature). Counting edges gives position, which one leads
+  gives direction. x4 = counting both edges of both channels.
+- A and B go to pins 2 and 3 because those are external interrupt pins: every
+  edge runs an ISR right away. ~7300 edges/s is too fast to poll in loop().
+  Mega interrupt pins: 2, 3, 18, 19, 20, 21 (20/21 used by I2C).
+
+Wiring (drawing: robot/docs/m0_wiring.pdf)
+- 12 V adapter -> driver B+/B-
+- Motor M1/M2 -> driver M1A/M1B
+- Driver PWM1 -> pin 6, DIR1 -> pin 7, driver GND -> Mega GND
+- Encoder VCC/GND -> Mega 5V/GND, C1 -> pin 2, C2 -> pin 3
+- Mega on USB. All grounds joined.
+- Motor 2 stays disconnected until Phase 2.
+
+What I got wrong in the first drawing
+1. No encoder at all: only drew the 2 motor power wires, not the 4 encoder wires.
+2. PWM and DIR swapped (Listing 7 wants PWM on 6, DIR on 7).
+3. Mixed up the motor's M1/M2 (its power pins) with the driver's M1A/M1B
+   (motor 1 output, terminals A and B).
+
+Section 1 values for Listing 7
+- kDriver = DriverStyle::PwmDir
+- kEncoderPpr = 11
+- kGearRatio = 56
+
+Next: M1 spin the motor. Wire from the drawing with 12 V off, paste Listing 7,
+set section 1, first spin from the Mac, find the dead-zone duty.
