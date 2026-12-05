@@ -128,3 +128,6 @@ chF/LxQ1.cpp
 add_executable(ch12LxQ5
 ch12/LxQ5.cpp
 )
+add_executable(ch13L6Q1
+ch13/L6Q1.cpp
+)
