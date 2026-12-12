@@ -137,3 +137,6 @@ ch13/L10Q1.cpp
 add_executable(ch13L10Q2
 ch13/L10Q2.cpp
 )
+add_executable(ch13LxQ1
+ch13/LxQ1.cpp
+)
